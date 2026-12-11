@@ -4,14 +4,14 @@
  * Supports Firebase Web SDK (v10 compat) with automatic Firestore REST API fallback
  */
 
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBlqETozwm0Zb44XKWsnWSviVjpuC8SV4s",
+const FIREBASE_CONFIG = Object.assign({
+  apiKey: "",
   authDomain: "mpir-fermentlog.firebaseapp.com",
   projectId: "mpir-fermentlog",
   storageBucket: "mpir-fermentlog.firebasestorage.app",
   messagingSenderId: "1054889597811",
   appId: "1:1054889597811:web:4b549b93c00f1c7ac18306"
-};
+}, window.__FIREBASE_CONFIG__ || {});
 
 const FIRESTORE_REST_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`;
 
@@ -22,6 +22,13 @@ window.FirebaseSync = {
   db: null,
 
   async init() {
+    if (!FIREBASE_CONFIG.apiKey) {
+      this.initialized = true;
+      this.isOnline = false;
+      this.updateConnectionBadge('offline');
+      console.warn('[FirebaseSync] Missing FIREBASE_CONFIG.apiKey — running in offline LocalStorage mode. Provide js/firebase-config.js.');
+      return;
+    }
     try {
       if (typeof firebase !== 'undefined' && firebase.initializeApp) {
         if (!firebase.apps || !firebase.apps.length) {
@@ -129,6 +136,7 @@ window.FirebaseSync = {
 
   // Save document
   async saveDoc(collection, docId, data) {
+    if (!FIREBASE_CONFIG.apiKey) return false;
     this.updateConnectionBadge('syncing');
     try {
       if (this.sdkAvailable && this.db) {
@@ -137,14 +145,14 @@ window.FirebaseSync = {
         return true;
       }
       // REST API Fallback
-      const url = `${FIRESTORE_REST_BASE}/${collection}/${encodeURIComponent(docId)}?key=${FIREBASE_CONFIG.apiKey}`;
+      const url = `${FIRESTORE_REST_BASE}/${collection}/${encodeURIComponent(docId)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`;
       const payload = { fields: this.toFirestoreFields(data) };
       const res = await fetch(url, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      this.updateConnectionBadge('connected');
+      this.updateConnectionBadge(res.ok ? 'connected' : 'offline');
       return res.ok;
     } catch (e) {
       console.warn(`[FirebaseSync] Error saving doc ${collection}/${docId}:`, e);
@@ -155,6 +163,7 @@ window.FirebaseSync = {
 
   // Delete document
   async deleteDoc(collection, docId) {
+    if (!FIREBASE_CONFIG.apiKey) return false;
     this.updateConnectionBadge('syncing');
     try {
       if (this.sdkAvailable && this.db) {
@@ -162,9 +171,9 @@ window.FirebaseSync = {
         this.updateConnectionBadge('connected');
         return true;
       }
-      const url = `${FIRESTORE_REST_BASE}/${collection}/${encodeURIComponent(docId)}?key=${FIREBASE_CONFIG.apiKey}`;
+      const url = `${FIRESTORE_REST_BASE}/${collection}/${encodeURIComponent(docId)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`;
       const res = await fetch(url, { method: 'DELETE' });
-      this.updateConnectionBadge('connected');
+      this.updateConnectionBadge(res.ok ? 'connected' : 'offline');
       return res.ok;
     } catch (e) {
       console.warn(`[FirebaseSync] Error deleting doc ${collection}/${docId}:`, e);
@@ -175,12 +184,13 @@ window.FirebaseSync = {
 
   // Fetch all documents from a collection
   async getCollection(collection) {
+    if (!FIREBASE_CONFIG.apiKey) return [];
     try {
       if (this.sdkAvailable && this.db) {
         const snap = await this.db.collection(collection).get();
         return snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
       }
-      const url = `${FIRESTORE_REST_BASE}/${collection}?key=${FIREBASE_CONFIG.apiKey}`;
+      const url = `${FIRESTORE_REST_BASE}/${collection}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`;
       const res = await fetch(url);
       if (!res.ok) return [];
       const json = await res.json();

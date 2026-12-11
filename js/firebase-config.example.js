@@ -1,0 +1,3 @@
+window.__FIREBASE_CONFIG__ = {
+  apiKey: "YOUR_RESTRICTED_FIREBASE_API_KEY"
+};
